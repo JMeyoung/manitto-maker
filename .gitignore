@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# 비밀값이 든 환경변수 파일. 예시 파일만 커밋한다
+.env
+.env.*
+!.env.example
+!.env.*.example
