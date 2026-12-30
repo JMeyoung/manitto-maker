@@ -70,9 +70,9 @@ export default function HomeView({ onNavigate, showToast }: HomeViewProps) {
       } else {
         showToast('그룹 정보 또는 비밀번호가 일치하지 않습니다.', 'error');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      showToast('그룹 조회 중 오류가 발생했습니다.', 'error');
+      showToast(err.message || '그룹 조회 중 오류가 발생했습니다.', 'error');
     }
   };
 
@@ -211,7 +211,7 @@ export default function HomeView({ onNavigate, showToast }: HomeViewProps) {
                 </label>
                 <input
                   type="text"
-                  placeholder="예: 행복한 사자 (형용사 동물 조합)"
+                  placeholder="예: 행복한 사자 1234"
                   value={findPassword}
                   onChange={(e) => setFindPassword(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50 transition-colors text-sm"

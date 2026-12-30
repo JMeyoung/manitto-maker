@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Gift, Lock, Check, EyeOff, Sparkles } from 'lucide-react';
-import { getGroup } from '../services/groupService';
-import type { GroupData } from '../services/groupService';
+import { getPublicGroup, revealMatch } from '../services/groupService';
+import type { PublicGroup } from '../services/groupService';
 import confetti from 'canvas-confetti';
 
 interface RevealViewProps {
@@ -10,7 +10,7 @@ interface RevealViewProps {
 }
 
 export default function RevealView({ groupId, showToast }: RevealViewProps) {
-  const [group, setGroup] = useState<GroupData | null>(null);
+  const [group, setGroup] = useState<PublicGroup | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Form states
@@ -20,6 +20,7 @@ export default function RevealView({ groupId, showToast }: RevealViewProps) {
   // Reveal status
   const [revealedReceiver, setRevealedReceiver] = useState<string | null>(null);
   const [isShakeActive, setIsShakeActive] = useState(false);
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     // Read name from URL parameter if pre-filled
@@ -28,7 +29,7 @@ export default function RevealView({ groupId, showToast }: RevealViewProps) {
 
     async function loadGroup() {
       try {
-        const data = await getGroup(groupId);
+        const data = await getPublicGroup(groupId);
         if (data) {
           setGroup(data);
           if (prefilledName && data.names.includes(prefilledName)) {
@@ -76,7 +77,7 @@ export default function RevealView({ groupId, showToast }: RevealViewProps) {
     frame();
   };
 
-  const handleReveal = (e: React.FormEvent) => {
+  const handleReveal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedName) {
       showToast('이름을 선택해 주세요.', 'warning');
@@ -87,15 +88,19 @@ export default function RevealView({ groupId, showToast }: RevealViewProps) {
       return;
     }
 
-    if (!group || !group.matches) return;
+    let receiver: string | null;
+    setChecking(true);
+    try {
+      receiver = await revealMatch(groupId, selectedName, password.trim());
+    } catch (err: any) {
+      showToast(err.message, 'error');
+      return;
+    } finally {
+      setChecking(false);
+    }
 
-    // Find match matching the giver
-    const match = group.matches.find(
-      (m) => m.giver.toLowerCase() === selectedName.toLowerCase()
-    );
-
-    if (match && match.password === password.trim()) {
-      setRevealedReceiver(match.receiver);
+    if (receiver) {
+      setRevealedReceiver(receiver);
       showToast('마니또 확인에 성공했습니다!', 'success');
       triggerConfetti();
     } else {
@@ -228,7 +233,8 @@ export default function RevealView({ groupId, showToast }: RevealViewProps) {
 
             <button
               type="submit"
-              className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 active:from-purple-700 active:to-indigo-700 text-white font-extrabold py-3.5 px-4 rounded-xl transition-all shadow-glow-purple flex items-center justify-center gap-2 cursor-pointer mt-8 text-sm"
+              disabled={checking}
+              className="disabled:opacity-50 w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 active:from-purple-700 active:to-indigo-700 text-white font-extrabold py-3.5 px-4 rounded-xl transition-all shadow-glow-purple flex items-center justify-center gap-2 cursor-pointer mt-8 text-sm"
             >
               <Check className="w-4 h-4" />
               <span>마니또 확인하기</span>

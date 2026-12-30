@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Users, UserPlus, Trash2, Edit2, Play, Lock, AlertCircle, ArrowLeft } from 'lucide-react';
-import { getGroup, updateGroupNames, saveGroupMatches } from '../services/groupService';
+import { getAdminGroup, getAdminPassword, updateGroupNames, saveGroupMatches } from '../services/groupService';
 import type { GroupData } from '../services/groupService';
 import { performCyclicMatching } from '../utils/matching';
 
@@ -19,11 +19,12 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [names, setNames] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     async function loadGroup() {
       try {
-        const data = await getGroup(groupId);
+        const data = await getAdminGroup(groupId);
         if (data) {
           setGroup(data);
           setNames(data.names || []);
@@ -33,12 +34,13 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
             onNavigate('admin', groupId);
           }
         } else {
-          showToast('그룹을 찾을 수 없습니다.', 'error');
+          showToast('방장 비밀번호로 그룹을 먼저 조회해 주세요.', 'warning');
           onNavigate('home', '');
         }
       } catch (err) {
         console.error(err);
         showToast('그룹 정보를 불러오는 데 실패했습니다.', 'error');
+        onNavigate('home', '');
       } finally {
         setLoading(false);
       }
@@ -49,7 +51,7 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
   const handleAddOrUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = inputName.trim();
-    if (!cleanName) return;
+    if (!cleanName || saving || submitting) return;
 
     if (editingIndex !== null) {
       // Editing mode
@@ -62,10 +64,13 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
       }
       const updated = [...names];
       updated[editingIndex] = cleanName;
-      setNames(updated);
       setInputName('');
       setEditingIndex(null);
-      await syncNames(updated);
+      if (!(await syncNames(updated))) {
+        setInputName(cleanName);
+        setEditingIndex(editingIndex);
+        return;
+      }
       showToast('참가자 이름이 수정되었습니다.', 'success');
     } else {
       // Adding mode
@@ -75,33 +80,43 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
         return;
       }
       const updated = [...names, cleanName];
-      setNames(updated);
       setInputName('');
-      await syncNames(updated);
+      if (!(await syncNames(updated))) {
+        setInputName(cleanName);
+        return;
+      }
       showToast(`${cleanName}님이 추가되었습니다.`, 'success');
     }
   };
 
-  const syncNames = async (updatedNames: string[]) => {
+  // Shows the new list right away and puts the old one back if saving fails.
+  const syncNames = async (updatedNames: string[]): Promise<boolean> => {
+    setSaving(true);
+    setNames(updatedNames);
     try {
       await updateGroupNames(groupId, updatedNames);
-    } catch (err) {
+      return true;
+    } catch (err: any) {
       console.error('Failed to sync names:', err);
-      showToast('이름 저장 중 오류가 발생했습니다.', 'error');
+      setNames(names);
+      showToast(err.message || '이름 저장 중 오류가 발생했습니다.', 'error');
+      return false;
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (index: number) => {
+    if (saving || submitting) return;
     const nameToRemove = names[index];
     const updated = names.filter((_, i) => i !== index);
-    setNames(updated);
+    if (!(await syncNames(updated))) return;
     if (editingIndex === index) {
       setEditingIndex(null);
       setInputName('');
     } else if (editingIndex !== null && editingIndex > index) {
       setEditingIndex(editingIndex - 1);
     }
-    await syncNames(updated);
     showToast(`${nameToRemove}님이 삭제되었습니다.`, 'success');
   };
 
@@ -167,7 +182,7 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
               방장 전용 관리 비밀번호
             </h4>
             <p className="text-lg font-extrabold text-white tracking-wide mb-1">
-              {group.password}
+              {getAdminPassword(groupId)}
             </p>
             <p className="text-slate-400 text-xs leading-relaxed">
               이 비밀번호는 리더가 결과를 확인하거나 참가자들의 비밀번호를 재조회할 때 필요합니다. 안전한 곳에 적어두세요!
@@ -272,7 +287,7 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
       {/* Match Trigger Button */}
       <button
         onClick={handleMatch}
-        disabled={names.length < 3 || submitting}
+        disabled={names.length < 3 || submitting || saving}
         className="w-full bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-extrabold py-4 px-4 rounded-xl transition-all shadow-glow-gold flex items-center justify-center gap-2 cursor-pointer mt-4 text-sm"
       >
         <Play className="w-4 h-4 fill-slate-950" />
