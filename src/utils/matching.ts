@@ -6,30 +6,41 @@ export interface Match {
   password: string; // 4-digit code generated for individual result lookup
 }
 
-// Generate admin password (combines random adjective and random animal)
+// 비밀번호와 추첨에는 예측할 수 없는 난수를 쓴다.
+function randomInt(max: number): number {
+  const limit = Math.floor(0x100000000 / max) * max;
+  const buffer = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(buffer);
+  } while (buffer[0] >= limit);
+  return buffer[0] % max;
+}
+
+// Generate admin password (random adjective + random animal + 4 digits)
+// 단어 조합만으로는 400가지뿐이라 숫자 네 자리를 붙인다.
 export function generateAdminPassword(): string {
   const adjs = wordData.adjectives;
   const animals = wordData.animals;
   
   if (!adjs || !animals || adjs.length === 0 || animals.length === 0) {
-    return '비밀 산타';
+    return `비밀 산타 ${generateParticipantPassword()}`;
   }
 
-  const randAdj = adjs[Math.floor(Math.random() * adjs.length)];
-  const randAnimal = animals[Math.floor(Math.random() * animals.length)];
-  return `${randAdj} ${randAnimal}`;
+  const randAdj = adjs[randomInt(adjs.length)];
+  const randAnimal = animals[randomInt(animals.length)];
+  return `${randAdj} ${randAnimal} ${generateParticipantPassword()}`;
 }
 
 // Generate a random 4-digit numeric code
 export function generateParticipantPassword(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString();
+  return (1000 + randomInt(9000)).toString();
 }
 
 // Fisher-Yates array shuffle (creates a new array copy)
 export function shuffleArray<T>(array: T[]): T[] {
   const arr = [...array];
   for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = randomInt(i + 1);
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;

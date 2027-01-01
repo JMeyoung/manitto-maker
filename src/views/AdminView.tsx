@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Eye, EyeOff, Copy, Share2, ArrowLeft, ExternalLink, Settings } from 'lucide-react';
-import { getGroup } from '../services/groupService';
+import { getGroupForAdmin, GroupError } from '../services/groupService';
 import type { GroupData } from '../services/groupService';
 
 interface AdminViewProps {
@@ -22,20 +22,16 @@ export default function AdminView({ groupId, onNavigate, showToast }: AdminViewP
   useEffect(() => {
     async function loadGroup() {
       try {
-        const data = await getGroup(groupId);
-        if (data) {
-          setGroup(data);
-          if (!data.isMatched) {
-            showToast('아직 마니또 매칭이 진행되지 않았습니다.', 'warning');
-            onNavigate('register', groupId);
-          }
-        } else {
-          showToast('그룹을 찾을 수 없습니다.', 'error');
-          onNavigate('home', '');
+        const data = await getGroupForAdmin(groupId);
+        setGroup(data);
+        if (!data.isMatched) {
+          showToast('아직 마니또 매칭이 진행되지 않았습니다.', 'warning');
+          onNavigate('register', groupId);
         }
       } catch (err) {
         console.error(err);
-        showToast('그룹 정보를 불러오는 데 실패했습니다.', 'error');
+        showToast(err instanceof GroupError ? err.message : '그룹 정보를 불러오는 데 실패했습니다.', 'error');
+        onNavigate('home', '');
       } finally {
         setLoading(false);
       }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Users, UserPlus, Trash2, Edit2, Play, Lock, AlertCircle, ArrowLeft } from 'lucide-react';
-import { getGroup, updateGroupNames, saveGroupMatches } from '../services/groupService';
+import { getGroupForAdmin, updateGroupNames, saveGroupMatches, GroupError } from '../services/groupService';
 import type { GroupData } from '../services/groupService';
 import { performCyclicMatching } from '../utils/matching';
 
@@ -19,26 +19,23 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [names, setNames] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     async function loadGroup() {
       try {
-        const data = await getGroup(groupId);
-        if (data) {
-          setGroup(data);
-          setNames(data.names || []);
-          if (data.isMatched) {
-            // If already matched, redirect to admin dashboard
-            showToast('이미 매칭이 완료된 그룹입니다. 관리 페이지로 이동합니다.', 'info');
-            onNavigate('admin', groupId);
-          }
-        } else {
-          showToast('그룹을 찾을 수 없습니다.', 'error');
-          onNavigate('home', '');
+        const data = await getGroupForAdmin(groupId);
+        setGroup(data);
+        setNames(data.names || []);
+        if (data.isMatched) {
+          // If already matched, redirect to admin dashboard
+          showToast('이미 매칭이 완료된 그룹입니다. 관리 페이지로 이동합니다.', 'info');
+          onNavigate('admin', groupId);
         }
       } catch (err) {
         console.error(err);
-        showToast('그룹 정보를 불러오는 데 실패했습니다.', 'error');
+        showToast(err instanceof GroupError ? err.message : '그룹 정보를 불러오는 데 실패했습니다.', 'error');
+        onNavigate('home', '');
       } finally {
         setLoading(false);
       }
@@ -49,7 +46,7 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
   const handleAddOrUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = inputName.trim();
-    if (!cleanName) return;
+    if (!cleanName || saving) return;
 
     if (editingIndex !== null) {
       // Editing mode
@@ -62,10 +59,9 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
       }
       const updated = [...names];
       updated[editingIndex] = cleanName;
-      setNames(updated);
+      if (!(await syncNames(updated))) return;
       setInputName('');
       setEditingIndex(null);
-      await syncNames(updated);
       showToast('참가자 이름이 수정되었습니다.', 'success');
     } else {
       // Adding mode
@@ -75,33 +71,39 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
         return;
       }
       const updated = [...names, cleanName];
-      setNames(updated);
+      if (!(await syncNames(updated))) return;
       setInputName('');
-      await syncNames(updated);
       showToast(`${cleanName}님이 추가되었습니다.`, 'success');
     }
   };
 
-  const syncNames = async (updatedNames: string[]) => {
+  // 저장에 성공했을 때만 화면의 목록을 바꾼다. 화면과 서버의 명단이 다르면 매칭을 저장할 수 없다.
+  const syncNames = async (updatedNames: string[]): Promise<boolean> => {
+    setSaving(true);
     try {
       await updateGroupNames(groupId, updatedNames);
+      setNames(updatedNames);
+      return true;
     } catch (err) {
       console.error('Failed to sync names:', err);
-      showToast('이름 저장 중 오류가 발생했습니다.', 'error');
+      showToast(err instanceof GroupError ? err.message : '이름 저장 중 오류가 발생했습니다.', 'error');
+      return false;
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (index: number) => {
+    if (saving) return;
     const nameToRemove = names[index];
     const updated = names.filter((_, i) => i !== index);
-    setNames(updated);
+    if (!(await syncNames(updated))) return;
     if (editingIndex === index) {
       setEditingIndex(null);
       setInputName('');
     } else if (editingIndex !== null && editingIndex > index) {
       setEditingIndex(editingIndex - 1);
     }
-    await syncNames(updated);
     showToast(`${nameToRemove}님이 삭제되었습니다.`, 'success');
   };
 
@@ -128,9 +130,9 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
       await saveGroupMatches(groupId, matchedPairs);
       showToast('축하합니다! 마니또 매칭이 완료되었습니다! 🎉', 'success');
       onNavigate('admin', groupId);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      showToast(err.message || '매칭 생성 중 오류가 발생했습니다.', 'error');
+      showToast(err instanceof GroupError ? err.message : '매칭 생성 중 오류가 발생했습니다.', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -272,7 +274,7 @@ export default function RegisterView({ groupId, onNavigate, showToast }: Registe
       {/* Match Trigger Button */}
       <button
         onClick={handleMatch}
-        disabled={names.length < 3 || submitting}
+        disabled={names.length < 3 || submitting || saving}
         className="w-full bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-extrabold py-4 px-4 rounded-xl transition-all shadow-glow-gold flex items-center justify-center gap-2 cursor-pointer mt-4 text-sm"
       >
         <Play className="w-4 h-4 fill-slate-950" />

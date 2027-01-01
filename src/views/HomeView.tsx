@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PlusCircle, Search, Users, Database, ShieldAlert, Award } from 'lucide-react';
-import { checkGroupDuplicate, createGroup, findGroupForAdmin } from '../services/groupService';
+import { createGroup, findGroupForAdmin, GroupError } from '../services/groupService';
 import { generateAdminPassword } from '../utils/matching';
 import { isSupabaseConfigured } from '../supabase';
 
@@ -31,13 +31,6 @@ export default function HomeView({ onNavigate, showToast }: HomeViewProps) {
 
     setLoading(true);
     try {
-      const isDuplicate = await checkGroupDuplicate(groupName, leaderName);
-      if (isDuplicate) {
-        showToast('이미 동일한 이름의 그룹과 리더가 존재합니다. 다른 이름을 사용해 주세요.', 'error');
-        setLoading(false);
-        return;
-      }
-
       const generatedPassword = generateAdminPassword();
       const groupId = await createGroup(groupName, leaderName, generatedPassword);
       
@@ -45,7 +38,7 @@ export default function HomeView({ onNavigate, showToast }: HomeViewProps) {
       onNavigate('register', groupId);
     } catch (err) {
       console.error(err);
-      showToast('그룹 생성에 실패했습니다. 다시 시도해 주세요.', 'error');
+      showToast(err instanceof GroupError ? err.message : '그룹 생성에 실패했습니다. 다시 시도해 주세요.', 'error');
     } finally {
       setLoading(false);
     }
@@ -72,7 +65,7 @@ export default function HomeView({ onNavigate, showToast }: HomeViewProps) {
       }
     } catch (err) {
       console.error(err);
-      showToast('그룹 조회 중 오류가 발생했습니다.', 'error');
+      showToast(err instanceof GroupError ? err.message : '그룹 조회 중 오류가 발생했습니다.', 'error');
     }
   };
 
@@ -211,7 +204,7 @@ export default function HomeView({ onNavigate, showToast }: HomeViewProps) {
                 </label>
                 <input
                   type="text"
-                  placeholder="예: 행복한 사자 (형용사 동물 조합)"
+                  placeholder="예: 행복한 사자 4821"
                   value={findPassword}
                   onChange={(e) => setFindPassword(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50 transition-colors text-sm"
