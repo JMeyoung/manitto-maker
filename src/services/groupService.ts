@@ -103,6 +103,11 @@ interface AdminRow {
   matches: Match[];
 }
 
+// 저장된 순서는 추첨 순서라 그대로 보여 주면 누가 누구를 뽑았는지 짐작할 수 있다.
+function sortByGiver(matches: Match[]): Match[] {
+  return [...matches].sort((a, b) => a.giver.localeCompare(b.giver));
+}
+
 function toGroupData(row: AdminRow, password: string): GroupData {
   return {
     id: row.id,
@@ -112,7 +117,7 @@ function toGroupData(row: AdminRow, password: string): GroupData {
     createdAt: new Date(row.created_at),
     isMatched: row.is_matched,
     names: row.names,
-    matches: row.matches,
+    matches: sortByGiver(row.matches),
   };
 }
 
@@ -197,7 +202,7 @@ export async function getGroupForAdmin(groupId: string): Promise<GroupData> {
 
   const found = findLocalGroup(groupId);
   if (!found) throw statusError('not_found');
-  return found;
+  return { ...found, matches: sortByGiver(found.matches) };
 }
 
 async function callAdminUpdate(
