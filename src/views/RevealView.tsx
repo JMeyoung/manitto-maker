@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Gift, Lock, Check, EyeOff, Sparkles } from 'lucide-react';
-import { getGroup } from '../services/groupService';
-import type { GroupData } from '../services/groupService';
+import { getPublicGroup, revealMatch } from '../services/groupService';
+import type { PublicGroup } from '../services/groupService';
 import confetti from 'canvas-confetti';
 
 interface RevealViewProps {
@@ -10,12 +10,13 @@ interface RevealViewProps {
 }
 
 export default function RevealView({ groupId, showToast }: RevealViewProps) {
-  const [group, setGroup] = useState<GroupData | null>(null);
+  const [group, setGroup] = useState<PublicGroup | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Form states
   const [selectedName, setSelectedName] = useState('');
   const [password, setPassword] = useState('');
+  const [checking, setChecking] = useState(false);
   
   // Reveal status
   const [revealedReceiver, setRevealedReceiver] = useState<string | null>(null);
@@ -28,7 +29,7 @@ export default function RevealView({ groupId, showToast }: RevealViewProps) {
 
     async function loadGroup() {
       try {
-        const data = await getGroup(groupId);
+        const data = await getPublicGroup(groupId);
         if (data) {
           setGroup(data);
           if (prefilledName && data.names.includes(prefilledName)) {
@@ -76,7 +77,7 @@ export default function RevealView({ groupId, showToast }: RevealViewProps) {
     frame();
   };
 
-  const handleReveal = (e: React.FormEvent) => {
+  const handleReveal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedName) {
       showToast('이름을 선택해 주세요.', 'warning');
@@ -87,21 +88,31 @@ export default function RevealView({ groupId, showToast }: RevealViewProps) {
       return;
     }
 
-    if (!group || !group.matches) return;
+    if (checking) return;
 
-    // Find match matching the giver
-    const match = group.matches.find(
-      (m) => m.giver.toLowerCase() === selectedName.toLowerCase()
-    );
-
-    if (match && match.password === password.trim()) {
-      setRevealedReceiver(match.receiver);
-      showToast('마니또 확인에 성공했습니다!', 'success');
-      triggerConfetti();
-    } else {
-      showToast('비밀번호가 일치하지 않습니다. 다시 입력해 주세요.', 'error');
-      setIsShakeActive(true);
-      setTimeout(() => setIsShakeActive(false), 500); // clear shake animation
+    setChecking(true);
+    try {
+      const result = await revealMatch(groupId, selectedName, password);
+      if (result.status === 'ok') {
+        setRevealedReceiver(result.receiver);
+        showToast('마니또 확인에 성공했습니다!', 'success');
+        triggerConfetti();
+      } else if (result.status === 'locked') {
+        showToast('비밀번호를 여러 번 틀려 잠겼습니다. 1시간 뒤에 다시 시도해 주세요.', 'error');
+      } else if (result.status === 'not_matched') {
+        showToast('아직 마니또 매칭이 진행되지 않았습니다.', 'warning');
+      } else if (result.status === 'not_found') {
+        showToast('그룹을 찾을 수 없습니다.', 'error');
+      } else {
+        showToast('비밀번호가 일치하지 않습니다. 다시 입력해 주세요.', 'error');
+        setIsShakeActive(true);
+        setTimeout(() => setIsShakeActive(false), 500); // clear shake animation
+      }
+    } catch (err) {
+      console.error(err);
+      showToast('결과를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -228,10 +239,11 @@ export default function RevealView({ groupId, showToast }: RevealViewProps) {
 
             <button
               type="submit"
+              disabled={checking}
               className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 active:from-purple-700 active:to-indigo-700 text-white font-extrabold py-3.5 px-4 rounded-xl transition-all shadow-glow-purple flex items-center justify-center gap-2 cursor-pointer mt-8 text-sm"
             >
               <Check className="w-4 h-4" />
-              <span>마니또 확인하기</span>
+              <span>{checking ? '확인하는 중...' : '마니또 확인하기'}</span>
             </button>
           </form>
         )}
